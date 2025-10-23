@@ -10,87 +10,62 @@ class Employee extends Model
 {
     use HasFactory;
 
-
-    protected $fillable = [
-        'emp_name', 'emp_email', 'emp_salary', 'emp_department', 'emp_age', 'emp_contact'
-    ];
-
-    public static function allEmployeesPaginated($perPage = 10)
+    /**
+     * Generic method to fetch paginated data
+     */
+    public static function paginateData(string $table, int $perPage = 10)
     {
-        return self::query()
-            ->leftJoin('educations', 'employees.id', '=', 'educations.employee_id')
-            ->leftJoin('experiences', 'employees.id', '=', 'experiences.employee_id')
-            ->select(
-                'employees.*',
-                'educations.emp_degree',
-                'experiences.companies',
-                'experiences.years_of_experience',
-                'experiences.skills'
-            )
-            ->orderBy('employees.id', 'desc')
-            ->paginate($perPage);
+        return DB::table($table)->orderBy('id', 'desc')->paginate($perPage);
     }
 
-    public static function getFullEmployee($id)
+    /**
+     * Generic method to insert new data
+     */
+    public static function insertData(string $table, array $data)
     {
-        return self::query()
-            ->leftJoin('educations', 'employees.id', '=', 'educations.employee_id')
-            ->leftJoin('experiences', 'employees.id', '=', 'experiences.employee_id')
-            ->where('employees.id', $id)
-            ->select(
-                'employees.*',
-                'educations.emp_degree',
-                'experiences.companies',
-                'experiences.years_of_experience',
-                'experiences.skills'
-            )
-            ->first();
+        $data['created_at'] = now();
+        $data['updated_at'] = now();
+        return DB::table($table)->insertGetId($data);
     }
 
-    public static function createFullEmployee(array $data)
+    /**
+     * Generic method to update data by ID
+     */
+    public static function updateData(string $table, int $id, array $data)
     {
-        $employee = self::create($data);
-
-        DB::table('educations')->insert([
-            'employee_id' => $employee->id,
-            'emp_degree' => $data['emp_degree'],
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-
-        DB::table('experiences')->insert([
-            'employee_id' => $employee->id,
-            'companies' => $data['companies'],
-            'years_of_experience' => $data['years_of_experience'],
-            'skills' => $data['skills'],
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-
-        return $employee;
+        $data['updated_at'] = now();
+        return DB::table($table)->where('id', $id)->update($data);
     }
 
-    public static function updateFullEmployee(int $id, array $data)
+    /**
+     * Generic method to fetch single record(s)
+     */
+    public static function fetchData(string $table, array $conditions = [])
     {
-        $employee = self::findOrFail($id);
-        $employee->update($data);
-
-        DB::table('educations')->where('employee_id', $id)->update([
-            'emp_degree' => $data['emp_degree'],
-            'updated_at' => now(),
-        ]);
-
-        DB::table('experiences')->where('employee_id', $id)->update([
-            'companies' => $data['companies'],
-            'years_of_experience' => $data['years_of_experience'],
-            'skills' => $data['skills'],
-            'updated_at' => now(),
-        ]);
-
-        return $employee;
+        $query = DB::table($table);
+        foreach ($conditions as $column => $value) {
+            $query->where($column, $value);
+        }
+        return $query->get();
     }
 
-    public static function deleteFullEmployee(int $id)
+    /**
+     * Generic method to delete data by ID
+     */
+    public static function deleteData(string $table, int $id)
     {
-        return self::findOrFail($id)->delete();
+        return DB::table($table)->where('id', $id)->delete();
     }
 
+
+    public static function updateDataByColumn(string $table, string $column, int $value, array $data)
+    {
+        $data['updated_at'] = now();
+        return DB::table($table)->where($column, $value)->update($data);
+    }
+
+    public static function deleteDataByColumn(string $table, string $column, int $value)
+    {
+        return DB::table($table)->where($column, $value)->delete();
+    }
 }

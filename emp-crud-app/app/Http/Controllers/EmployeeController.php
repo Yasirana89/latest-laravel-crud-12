@@ -1,18 +1,37 @@
 <?php
 
 namespace App\Http\Controllers;
-use App\Models\Employee;
 
+use App\Models\Employee;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class EmployeeController extends Controller
 {
-      public function index(Request $request)
+    /**
+     * Display paginated employee data with joined education and experience info.
+     */
+    public function index()
     {
-        $employees = Employee::allEmployeesPaginated(10);
+        $employees = DB::table('employees')
+            ->leftJoin('educations', 'employees.id', '=', 'educations.employee_id')
+            ->leftJoin('experiences', 'employees.id', '=', 'experiences.employee_id')
+            ->select(
+                'employees.*',
+                'educations.emp_degree',
+                'experiences.companies',
+                'experiences.years_of_experience',
+                'experiences.skills'
+            )
+            ->orderBy('employees.id', 'desc')
+            ->paginate(10);
+
         return response()->json($employees);
     }
 
+    /**
+     * Store a new employee with education and experience details.
+     */
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -28,11 +47,44 @@ class EmployeeController extends Controller
             'skills' => 'required|string',
         ]);
 
-        Employee::createFullEmployee($validated);
+        DB::beginTransaction();
 
-        return response()->json(['message' => 'Employee created successfully']);
+        try {
+            // Insert into employees table
+            $employeeId = Employee::insertData('employees', [
+                'emp_name' => $validated['emp_name'],
+                'emp_email' => $validated['emp_email'],
+                'emp_salary' => $validated['emp_salary'],
+                'emp_department' => $validated['emp_department'],
+                'emp_age' => $validated['emp_age'],
+                'emp_contact' => $validated['emp_contact'],
+            ]);
+
+            // Insert into educations table
+            Employee::insertData('educations', [
+                'employee_id' => $employeeId,
+                'emp_degree' => $validated['emp_degree'],
+            ]);
+
+            // Insert into experiences table
+            Employee::insertData('experiences', [
+                'employee_id' => $employeeId,
+                'companies' => $validated['companies'],
+                'years_of_experience' => $validated['years_of_experience'],
+                'skills' => $validated['skills'],
+            ]);
+
+            DB::commit();
+            return response()->json(['message' => 'Employee created successfully']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
     }
 
+    /**
+     * Update an employee and related education & experience records.
+     */
     public function update(Request $request, $id)
     {
         $validated = $request->validate([
@@ -48,20 +100,77 @@ class EmployeeController extends Controller
             'skills' => 'required|string',
         ]);
 
-        Employee::updateFullEmployee($id, $validated);
+        DB::beginTransaction();
 
-        return response()->json(['message' => 'Employee updated successfully']);
+        try {
+            // Update employees table
+            Employee::updateData('employees', $id, [
+                'emp_name' => $validated['emp_name'],
+                'emp_email' => $validated['emp_email'],
+                'emp_salary' => $validated['emp_salary'],
+                'emp_department' => $validated['emp_department'],
+                'emp_age' => $validated['emp_age'],
+                'emp_contact' => $validated['emp_contact'],
+            ]);
+
+            // Update education
+            Employee::updateDataByColumn('educations', 'employee_id', $id, [
+                'emp_degree' => $validated['emp_degree'],
+            ]);
+
+            // Update experience
+            Employee::updateDataByColumn('experiences', 'employee_id', $id, [
+                'companies' => $validated['companies'],
+                'years_of_experience' => $validated['years_of_experience'],
+                'skills' => $validated['skills'],
+            ]);
+
+            DB::commit();
+            return response()->json(['message' => 'Employee updated successfully']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
     }
 
-    public function destroy($id)
-    {
-        Employee::deleteFullEmployee($id);
-        return response()->json(['message' => 'Employee deleted successfully']);
-    }
-
+    /**
+     * Show a single employee with related tables.
+     */
     public function show($id)
     {
-        $employee = Employee::getFullEmployee($id);
+        $employee = DB::table('employees')
+            ->leftJoin('educations', 'employees.id', '=', 'educations.employee_id')
+            ->leftJoin('experiences', 'employees.id', '=', 'experiences.employee_id')
+            ->where('employees.id', $id)
+            ->select(
+                'employees.*',
+                'educations.emp_degree',
+                'experiences.companies',
+                'experiences.years_of_experience',
+                'experiences.skills'
+            )
+            ->first();
+
         return response()->json($employee);
+    }
+
+    /**
+     * Delete an employee and related records.
+     */
+    public function destroy($id)
+    {
+        DB::beginTransaction();
+
+        try {
+            Employee::deleteDataByColumn('educations', 'employee_id', $id);
+            Employee::deleteDataByColumn('experiences', 'employee_id', $id);
+            Employee::deleteData('employees', $id);
+
+            DB::commit();
+            return response()->json(['message' => 'Employee deleted successfully']);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
     }
 }
